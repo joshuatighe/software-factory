@@ -189,7 +189,11 @@ def issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
     if not issues:
         raise RuntimeError("Issue writer did not produce a valid issue list.")
 
-    log(f"[Agent: IssueWriter] Produced {len(issues)} issue(s):")
+    log(f"[Agent: IssueWriter] Produced {len(issues)} issue(s), in the order they'll be done:")
     for n, issue in enumerate(issues, start=1):
         log(f"  {n}. {issue}")
+
+    # flip it so the list works as a stack: issues.pop() gives the first issue first
+    issues.reverse()
+    log("[Harness] Reversed the list so issues.pop() returns issue 1 first.")
     return issues
