@@ -3,7 +3,7 @@ import sys
 
 from ollama import chat
 
-def reviewer(issue, diff, log_file="./log.txt", target="./", max_steps=15):
+def reviewer(issue, log_file="./log.txt", target="./", max_steps=15):
     ROOT = Path(target).resolve()
 
     if not ROOT.is_dir():
@@ -100,24 +100,21 @@ def reviewer(issue, diff, log_file="./log.txt", target="./", max_steps=15):
     You are a coding agent named reviewer.
 
     Work only inside the provided workspace.
-    You will be provided with both a GitHub issue description and a git diff. analysis.
-    The diff. analysis represents a worker agent's attempt to implement the GitHub issue.
-    Please review the diff., issue and make changes if neccessary. Reasons for changes may be:
-    Buggy code, poorly written code, poorly optimized code, or any other changes you see fit that are within the issue's scope
+    You will be provided with an issue description. 
+    This issue has been implemented by a worker agent.
+    You are to review the codebase with your available tools and make additional changes if neccessary related to this issue. 
+    Reasons for changes may be: buggy code, poorly written code, poorly optimized code, or any other changes you see fit that are within the issue's scope.
+    Do not make changes for the sake of making changes.
     """
         },
         { # user's unstructions to the agent
             "role": "user",
             "content": f"""
-    Here is the GitHub issue:
+    Here is the issue description:
 
     {issue}
 
-    Here is the worker agent's diff:
-
-    {diff}
-
-    Review the diff against the issue and make any necessary changes.
+    Review the codebase for code related to the issue and follow your system prompt instructions.
     """
         }
     ] # end of messages
