@@ -1,39 +1,18 @@
-"""
-issue_writer.py - the Issue Writer agent for our software factory
-
-This agent takes the feature request (the prompt from the human) and splits
-it up into smaller issues that the worker can do one by one.
-
-It can look at the repo with list_files and read_file so the issues point
-at real files, but it can't change anything. It also doesn't touch GitHub,
-the factory notebook takes the list this returns and makes the issues there.
-
-To test it on its own:
-    python issue_writer.py --target ./my-app --prompt "Add a dark mode toggle"
-
-In the notebook:
-    from issue_writer import run_issue_writer
-    issues = run_issue_writer(prompt, target="./my-app")
-"""
-
-import argparse
 import json
-import sys
 from pathlib import Path
 
 from ollama import chat
 
 MODEL = "qwen3"
 
-# folders we don't want the agent looking through (way too big or not useful)
+# folders the agent shouldnt look through
 SKIP_DIRS = {".git", "node_modules", "dist", "build", ".next", "__pycache__", ".venv"}
 
-# limits so we don't overload qwen3's context on a big repo
+# limits so qwen3 doesnt get overloaded on a big repo
 MAX_FILES_LISTED = 300
 MAX_FILE_CHARS = 8000
 
-# the format we want the final answer in
-# we pass this to ollama with format= so the model has to follow it
+# format the final answer has to follow (passed to ollama with format=)
 ISSUE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -78,13 +57,10 @@ Rules:
 """
 
 
-# ---------------- tools ----------------
-# these are built inside a function so they're locked to whatever repo
-# folder we pass in (the original agent used a global ROOT for this)
+# step 1: give the agent tools (read only, no write_file or run_python)
 def make_tools(root: Path):
 
-    # note: ollama sends the docstrings below to the model as the tool
-    # descriptions, so they need to stay clear
+    # the docstrings get sent to the model as the tool descriptions
     def list_files() -> list:
         """List the files in the repository (skips .git, node_modules, build output)."""
         files = []
@@ -103,27 +79,26 @@ def make_tools(root: Path):
             path: path relative to the repository root
         """
         target = (root / path).resolve()
-        # don't let it read anything outside the repo
+
         if not target.is_relative_to(root):
             return "Error: access outside workspace is not allowed"
         if not target.is_file():
             return f"Error: {path} does not exist"
+
         try:
             text = target.read_text()
         except UnicodeDecodeError:
             return f"Error: {path} is not a text file"
-        # cut off really long files
-        if len(text) > MAX_FILE_CHARS:
+
+        if len(text) > MAX_FILE_CHARS: # cut off really long files
             text = text[:MAX_FILE_CHARS] + "\n... (file truncated)"
         return text
 
     return {"list_files": list_files, "read_file": read_file}
 
 
-# ---------------- agent ----------------
-def run_issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
-                     model: str = MODEL, verbose: bool = True) -> list:
-    """Runs the issue writer on a repo and returns the issues as a list of dicts."""
+def issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
+                 model: str = MODEL, verbose: bool = True) -> list:
 
     def log(msg):
         if verbose:
@@ -136,24 +111,34 @@ def run_issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
     available = make_tools(root)
     tools = list(available.values())
 
-    # conversation history, everything gets added to this as we go
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": f"Feature request:\n{prompt}"},
-    ]
+        { # system's instructions/restrictions to the agent
+            "role": "system",
+            "content": SYSTEM_PROMPT
+        },
+        { # the feature request from the human
+            "role": "user",
+            "content": f"Feature request:\n{prompt}"
+        }
+    ] # end of messages
 
     log("[Agent: IssueWriter] Starting")
     log(f"[Agent: IssueWriter] Request: {prompt}")
 
-    # part 1: let it look around the repo with the tools
+    # step 2: agent loop, it looks around the repo until its done
     for step in range(1, max_steps + 1):
+        # printing current working step and status
         log(f"\n--- IssueWriter loop {step} ---")
         log("[Harness] Sending messages to model...")
-        response = chat(model=model, messages=messages, tools=tools)
+
+        response = chat( # ollama method
+            model=model,
+            messages=messages,
+            tools=tools
+        )
         messages.append(response.message)
 
-        # no tool calls means it's done looking
-        if not response.message.tool_calls:
+        if not response.message.tool_calls: # no tool calls = done looking
             log("[Harness] Agent finished exploring.")
             break
 
@@ -161,28 +146,31 @@ def run_issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
             name = call.function.name
             args = call.function.arguments or {}
             log(f"  [Tool] {name}({args})")
-            # if the model calls a tool wrong we send the error back to it
-            # instead of crashing (the original version would just crash here)
+
+            # send errors back to the model instead of crashing
             try:
                 result = available[name](**args) if name in available else f"Unknown tool: {name}"
             except Exception as e:
                 result = f"Error: {e}"
+
             log(f"  [Result] {str(result)[:200]}")
-            messages.append({"role": "tool", "tool_name": name, "content": str(result)})
+            messages.append({
+                "role": "tool",
+                "tool_name": name,
+                "content": str(result)
+            })
     else:
         log(f"[Harness] Reached max_steps ({max_steps}); moving on to writing issues.")
 
-    # part 2: ask for the actual issues, no tools this time,
-    # and format= makes it stick to our schema
+    # step 3: ask for the issues as json (no tools this time)
     messages.append({
         "role": "user",
-        "content": "Now output the issues as JSON matching the required schema. Output only JSON.",
+        "content": "Now output the issues as JSON matching the required schema. Output only JSON."
     })
     log("\n[Harness] Requesting final structured issue list...")
 
-    # gets 2 tries in case the JSON comes back broken
     issues = None
-    for attempt in range(1, 3):
+    for attempt in range(1, 3): # 2 tries in case the json is broken
         response = chat(model=model, messages=messages, format=ISSUE_SCHEMA)
         try:
             issues = json.loads(response.message.content)["issues"]
@@ -195,7 +183,7 @@ def run_issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
     if not issues:
         raise RuntimeError("Issue writer did not produce a valid issue list.")
 
-    # the model doesn't always number things right so we just redo the ids
+    # redo the ids so they're always 1, 2, 3...
     for i, issue in enumerate(issues, start=1):
         issue["id"] = i
 
@@ -205,23 +193,11 @@ def run_issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
     return issues
 
 
-# ---------------- run from terminal ----------------
-# only runs when you do `python issue_writer.py ...`, not when the notebook imports it
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Break a feature request into issues.")
-    parser.add_argument("--prompt", required=True, help="the feature request")
-    parser.add_argument("--target", default="./", help="repo to read (default: current directory)")
-    parser.add_argument("--max-steps", type=int, default=10, help="max exploration loops (default: 10)")
-    parser.add_argument("--model", default=MODEL, help=f"ollama model (default: {MODEL})")
-    parser.add_argument("--out", help="also save the issues to this JSON file")
-    args = parser.parse_args()
-
-    try:
-        result = run_issue_writer(args.prompt, args.target, args.max_steps, args.model)
-    except Exception as e:
-        sys.exit(f"[Harness] Issue writer failed: {e}")
-
-    print("\n" + json.dumps(result, indent=2))
-    if args.out:
-        Path(args.out).write_text(json.dumps(result, indent=2))
-        print(f"[Harness] Saved to {args.out}")
+# turns one issue into markdown (for the github issue body / the reviewer)
+def issue_to_markdown(issue: dict) -> str:
+    criteria = "\n".join(f"- [ ] {c}" for c in issue.get("acceptance_criteria", [])) or "_none_"
+    files = "\n".join(f"- `{f}`" for f in issue.get("files_likely_affected", [])) or "_none_"
+    return (f"## Issue #{issue.get('id', '?')}: {issue.get('title', '')}\n\n"
+            f"{issue.get('description', '')}\n\n"
+            f"### Acceptance criteria\n{criteria}\n\n"
+            f"### Files likely affected\n{files}\n")
