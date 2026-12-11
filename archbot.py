@@ -84,7 +84,7 @@ def archbot(log_file="./log.txt", target="./", max_steps=15):
     if log_file:
         log_path = Path(log_file)
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        sys.stdout = Tee(sys.__stdout__, open(log_path, "w"))
+        sys.stdout = Tee(sys.__stdout__, open(log_path, "a"))
 
     tools = [
         list_files,

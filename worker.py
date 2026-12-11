@@ -1,4 +1,5 @@
 import re
+import sys
 from pathlib import Path
 
 from ollama import chat
@@ -115,8 +116,27 @@ def make_tools(root: Path, changed: list):
     return {"list_files": list_files, "read_file": read_file, "write_file": write_file}
 
 
-def worker(issue: str, target: str = "./", feedback: str = None, max_steps: int = 15,
+def worker(issue: str, log_file: str = "./log.txt", target: str = "./", feedback: str = None, max_steps: int = 15,
            model: str = MODEL, verbose: bool = True) -> dict:
+
+    # save everything printed to the log file too (same as reviewer/archbot)
+    if log_file:
+        class Tee:
+            def __init__(self, *streams):
+                self.streams = streams
+
+            def write(self, data):
+                for s in self.streams:
+                    s.write(data)
+                    s.flush()
+
+            def flush(self):
+                for s in self.streams:
+                    s.flush()
+
+        log_path = Path(log_file)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        sys.stdout = Tee(sys.__stdout__, open(log_path, "a")) # "a" adds to the file instead of wiping it
 
     def log(msg):
         if verbose:

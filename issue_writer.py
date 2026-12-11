@@ -1,4 +1,5 @@
 import json
+import sys
 from pathlib import Path
 
 from ollama import chat
@@ -98,8 +99,27 @@ def make_tools(root: Path):
     return {"list_files": list_files, "read_file": read_file}
 
 
-def issue_writer(prompt: str, target: str = "./", max_steps: int = 10,
+def issue_writer(prompt: str, log_file: str = "./log.txt", target: str = "./", max_steps: int = 10,
                  model: str = MODEL, verbose: bool = True) -> list:
+
+    # save everything printed to the log file too (same as reviewer/archbot)
+    if log_file:
+        class Tee:
+            def __init__(self, *streams):
+                self.streams = streams
+
+            def write(self, data):
+                for s in self.streams:
+                    s.write(data)
+                    s.flush()
+
+            def flush(self):
+                for s in self.streams:
+                    s.flush()
+
+        log_path = Path(log_file)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        sys.stdout = Tee(sys.__stdout__, open(log_path, "a")) # "a" adds to the file instead of wiping it
 
     def log(msg):
         if verbose:
