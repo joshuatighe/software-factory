@@ -14,8 +14,9 @@ MAX_FILE_CHARS = 12000
 SYSTEM_PROMPT = """
 You are the Worker agent in a software factory.
 
-You will be given ONE issue. Your job is to change the code in the repository
-so the issue is done and every acceptance criterion is met.
+You will be given ONE issue as a paragraph. Your job is to change the code in
+the repository so the issue is done. The issue ends with "Done when: ...",
+make sure that is true when you finish.
 
 How to work:
 1. Use list_files and read_file to find and read the code you need.
@@ -114,17 +115,7 @@ def make_tools(root: Path, changed: list):
     return {"list_files": list_files, "read_file": read_file, "write_file": write_file}
 
 
-# turns the issue into text for the model
-def format_issue(issue: dict) -> str:
-    criteria = "\n".join(f"- {c}" for c in issue.get("acceptance_criteria", []))
-    files = ", ".join(issue.get("files_likely_affected", [])) or "(not specified)"
-    return (f"Issue #{issue.get('id', '?')}: {issue.get('title', '')}\n\n"
-            f"{issue.get('description', '')}\n\n"
-            f"Acceptance criteria:\n{criteria}\n\n"
-            f"Files likely affected: {files}")
-
-
-def worker(issue: dict, target: str = "./", feedback: str = None, max_steps: int = 15,
+def worker(issue: str, target: str = "./", feedback: str = None, max_steps: int = 15,
            model: str = MODEL, verbose: bool = True) -> dict:
 
     def log(msg):
@@ -139,7 +130,7 @@ def worker(issue: dict, target: str = "./", feedback: str = None, max_steps: int
     available = make_tools(root, changed)
     tools = list(available.values())
 
-    user_msg = format_issue(issue)
+    user_msg = f"Issue:\n{issue}"
     if feedback: # retry after a failed gate, tell it what went wrong
         user_msg += f"\n\nYour previous attempt had these problems. Fix them:\n{feedback}"
 
@@ -154,7 +145,8 @@ def worker(issue: dict, target: str = "./", feedback: str = None, max_steps: int
         }
     ] # end of messages
 
-    log(f"[Agent: Worker] Starting issue #{issue.get('id', '?')}: {issue.get('title', '')}")
+    log("[Agent: Worker] Starting")
+    log(f"[Agent: Worker] Issue: {issue}")
     if feedback:
         log("[Agent: Worker] Retry with feedback from previous attempt")
 
@@ -207,7 +199,6 @@ def worker(issue: dict, target: str = "./", feedback: str = None, max_steps: int
         log("[Agent: Worker] WARNING: no files were changed")
 
     return {
-        "issue_id": issue.get("id"),
         "finished": finished,
         "summary": summary,
         "files_changed": changed,
