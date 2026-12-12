@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Calculator</title>
+    <style>
+        body {
+            background-color: #f0f0f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            font-family: Arial, sans-serif;
+        }
+        form {
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        form h2 {
+            text-align: center;
+            margin-bottom: 15px;
+            color: #333;
+        }
+        #display {
+            background-color: #eee;
+            padding: 15px;
+            margin-bottom: 10px;
+            text-align: right;
+            font-size: 24px;
+            border-radius: 5px;
+        }
+        .buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+        .row button {
+            background-color: #333;
+            color: white;
+            border: none;
+            padding: 15px;
+            font-size: 18px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .row button:hover {
+            background-color: #555;
+        }
+        .ops button {
+            padding: 20px;
+        }
+    </style>
+</head>
+<body>
+    <form>
+        <h2>Calculator</h2>
+        <div id="display">0</div>
+        <div class="buttons">
+            <div class="row">
+                <button type="button">7</button>
+                <button type="button">8</button>
+                <button type="button">9</button>
+            </div>
+            <div class="row">
+                <button type="button">4</button>
+                <button type="button">5</button>
+                <button type="button">6</button>
+            </div>
+            <div class="row">
+                <button type="button">1</button>
+                <button type="button">2</button>
+                <button type="button">3</button>
+            </div>
+            <div class="row">
+                <button type="button">0</button>
+            </div>
+            <div class="ops">
+                <button type="button">+</button>
+                <button type="button">-</button>
+                <button type="button">*</button>
+                <button type="button">/</button>
+            </div>
+        </div>
+        <script>
+            document.querySelectorAll('.row button').forEach(button => {
+                button.addEventListener('click', () => {
+                    const display = document.getElementById('display');
+                    display.textContent = display.textContent === '0' ? button.textContent : display.textContent + button.textContent;
+                });
+            });
+
+            document.querySelectorAll('.ops button').forEach(opBtn => {
+                opBtn.addEventListener('click', () => {
+                    const display = document.getElementById('display');
+                    const num = parseFloat(display.textContent);
+                    const result = document.getElementById('result');
+                    let operation = opBtn.textContent;
+
+                    // Simulate second number input (for simplicity, use 0 as placeholder)
+                    const secondNum = 0;
+                    let resultValue = 0;
+
+                    switch (operation) {
+                        case '+':
+                            resultValue = num + secondNum;
+                            break;
+                        case '-':
+                            resultValue = num - secondNum;
+                            break;
+                        case '*':
+                            resultValue = num * secondNum;
+                            break;
+                        case '/':
+                            resultValue = num / secondNum;
+                            break;
+                    }
+
+                    result.textContent = `Result: ${resultValue}`;
+                });
+            });
+        </script>
+    </form>
+</body>
+</html>
