@@ -3,6 +3,9 @@ import sys
 
 from ollama import chat
 
+# context size
+NUM_CTX = 32768
+
 def reviewer(issue, log_file="./log.txt", target="./", max_steps=15):
     ROOT = Path(target).resolve()
 
@@ -138,7 +141,8 @@ def reviewer(issue, log_file="./log.txt", target="./", max_steps=15):
         response = chat( # ollama method
             model="qwen3",
             messages=messages,
-            tools=tools
+            tools=tools,
+            options={"num_ctx": NUM_CTX}
         )
 
         messages.append(response.message)

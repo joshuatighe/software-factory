@@ -6,6 +6,9 @@ from ollama import chat
 
 MODEL = "qwen3"
 
+# context size
+NUM_CTX = 32768
+
 # folders the agent shouldnt look in or write to
 SKIP_DIRS = {".git", "node_modules", "dist", "build", ".next", "__pycache__", ".venv"}
 
@@ -180,7 +183,8 @@ def worker(issue: str, log_file: str = "./log.txt", target: str = "./", feedback
         response = chat( # ollama method
             model=model,
             messages=messages,
-            tools=tools
+            tools=tools,
+            options={"num_ctx": NUM_CTX}
         )
         messages.append(response.message)
 

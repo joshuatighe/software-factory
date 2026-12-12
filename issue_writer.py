@@ -6,6 +6,9 @@ from ollama import chat
 
 MODEL = "qwen3"
 
+# context size
+NUM_CTX = 32768
+
 # folders the agent shouldnt look through
 SKIP_DIRS = {".git", "node_modules", "dist", "build", ".next", "__pycache__", ".venv"}
 
@@ -155,7 +158,8 @@ def issue_writer(prompt: str, log_file: str = "./log.txt", target: str = "./", m
         response = chat( # ollama method
             model=model,
             messages=messages,
-            tools=tools
+            tools=tools,
+            options={"num_ctx": NUM_CTX}
         )
         messages.append(response.message)
 
@@ -194,7 +198,8 @@ def issue_writer(prompt: str, log_file: str = "./log.txt", target: str = "./", m
 
     issues = None
     for attempt in range(1, 3): # 2 tries in case the json is broken
-        response = chat(model=model, messages=messages, format=ISSUE_SCHEMA)
+        response = chat(model=model, messages=messages, format=ISSUE_SCHEMA,
+                        options={"num_ctx": NUM_CTX})
         try:
             issues = json.loads(response.message.content)["issues"]
             issues = [i.strip() for i in issues if isinstance(i, str) and i.strip()] # drop empty ones

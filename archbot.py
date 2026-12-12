@@ -3,6 +3,9 @@ import sys
 
 from ollama import chat
 
+# context size
+NUM_CTX = 32768
+
 def archbot(log_file="./log.txt", target="./", max_steps=15):
     ROOT = Path(target).resolve()
 
@@ -132,7 +135,8 @@ You are to assume other agents will be working on the codebase and will rely on 
         response = chat( # ollama method
             model="qwen3",
             messages=messages,
-            tools=tools
+            tools=tools,
+            options={"num_ctx": NUM_CTX}
         )
 
         messages.append(response.message)
